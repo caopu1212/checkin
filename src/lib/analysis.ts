@@ -88,6 +88,18 @@ export function linearTrend(monthly: MonthBucket[]): TrendResult {
   return { slopePerMonth: slope, intercept, direction, predictedNextMonth }
 }
 
+/**
+ * Trailing moving average; null where fewer than `window` points are available
+ * (a partial window would understate the start of the series).
+ */
+export function movingAverage(values: number[], window: number): Array<number | null> {
+  return values.map((_, i) => {
+    if (i + 1 < window) return null
+    const slice = values.slice(i + 1 - window, i + 1)
+    return slice.reduce((a, b) => a + b, 0) / window
+  })
+}
+
 export interface PeriodComparison {
   currentLabel: string
   previousLabel: string

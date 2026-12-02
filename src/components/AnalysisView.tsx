@@ -6,6 +6,7 @@ import {
   linearTrend,
   monthOverMonth,
   monthlyTotals,
+  movingAverage,
   regularityStats,
   weekOverWeek,
   weekdayDistribution,
@@ -79,11 +80,31 @@ export function AnalysisView({ checkins }: Props) {
   const regularity = useMemo(() => regularityStats(byDay, totalDays), [byDay, totalDays])
   const weekday = useMemo(() => weekdayDistribution(checkins), [checkins])
   const months = useMemo(() => monthlyTotals(checkins), [checkins])
-  const trend = useMemo(() => linearTrend(months), [months])
+  // The current month is still in progress; including it would drag the fit and
+  // the average down, so both are computed on completed months only.
+  const currentMonthKey = format(new Date(), 'yyyy-MM')
+  const completedMonths = useMemo(
+    () => months.filter((m) => m.key !== currentMonthKey),
+    [months, currentMonthKey],
+  )
+  const trend = useMemo(() => linearTrend(completedMonths), [completedMonths])
   const trendSeries = useMemo(
     () => months.map((_, i) => trend.slopePerMonth * i + trend.intercept),
     [months, trend],
   )
+  const movingAvg = useMemo(() => {
+    const ma = movingAverage(
+      completedMonths.map((m) => m.count),
+      3,
+    )
+    return months.map((m, i) => (m.key === currentMonthKey ? null : ma[i]))
+  }, [months, completedMonths, currentMonthKey])
+  const latestMa = [...movingAvg].reverse().find((v) => v !== null) ?? null
+  const prevMa = (() => {
+    const vals = movingAvg.filter((v): v is number => v !== null)
+    return vals.length >= 4 ? vals[vals.length - 4] : null
+  })()
+  const currentMonthCount = months.find((m) => m.key === currentMonthKey)?.count ?? 0
   const heatmapWeeks = useMemo(() => buildHeatmap(byDay, firstDate), [byDay, firstDate])
   const weekCompare = useMemo(() => weekOverWeek(checkins), [checkins])
   const monthCompare = useMemo(() => monthOverMonth(checkins), [checkins])
@@ -143,10 +164,26 @@ export function AnalysisView({ checkins }: Props) {
       </Section>
 
       <Section
-        title="月度趋势（线性回归）"
-        note={`最小二乘法拟合：每月约 ${trend.slopePerMonth >= 0 ? '+' : ''}${trend.slopePerMonth.toFixed(2)} 次，${TREND_TEXT[trend.direction]}。按此趋势外推，下个月预计约 ${trend.predictedNextMonth.toFixed(1)} 次。数据较少或波动大时，趋势仅供参考。点击图上的点可查看当月具体数值。`}
+        title="月度趋势"
+        note={[
+          latestMa !== null &&
+            `橙线是近 3 个月的移动平均，比单月数字更能看出最近的走向：最近 3 个月平均每月 ${latestMa.toFixed(1)} 次${
+              prevMa !== null
+                ? `，3 个月前是 ${prevMa.toFixed(1)} 次（${latestMa >= prevMa ? '上升' : '下降'} ${Math.abs(latestMa - prevMa).toFixed(1)}）`
+                : ''
+            }。`,
+          `灰色虚线是全部已完成月份的线性回归：每月约 ${trend.slopePerMonth >= 0 ? '+' : ''}${trend.slopePerMonth.toFixed(2)} 次，长期${TREND_TEXT[trend.direction]}，按此推算本月约 ${trend.predictedNextMonth.toFixed(1)} 次（目前 ${currentMonthCount} 次）。`,
+          '最后一个点是本月至今，月份没结束所以偏低，不计入平均和回归。点击图上的点可查看具体数值。',
+        ]
+          .filter(Boolean)
+          .join('')}
       >
-        <LineChart data={months.map((m) => ({ label: m.label, value: m.count }))} trend={trendSeries} />
+        <LineChart
+          data={months.map((m) => ({ label: m.label, value: m.count }))}
+          trend={trendSeries}
+          smoothed={movingAvg}
+          smoothedLabel="3个月移动平均"
+        />
       </Section>
 
       <Section title="活跃度热力图" note="点击某一天可查看当天打卡次数，颜色越深次数越多。">

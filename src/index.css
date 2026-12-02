@@ -19,6 +19,7 @@ body {
 /* Chart data-ink palette, kept separate from the app's violet UI chrome. */
 .viz {
   --viz-line: #2a78d6;
+  --viz-accent2: #eb6834;
   --viz-trend: #c3c2b7;
   --viz-low: #6da7ec;
   --viz-mid: #2a78d6;
@@ -32,6 +33,7 @@ body {
 @media (prefers-color-scheme: dark) {
   .viz {
     --viz-line: #3987e5;
+    --viz-accent2: #d95926;
     --viz-trend: #383835;
     --viz-low: #6da7ec;
     --viz-mid: #3987e5;
