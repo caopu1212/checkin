@@ -38,7 +38,8 @@ const TREND_TEXT = {
 }
 
 function PeriodCard({ comparison }: { comparison: PeriodComparison }) {
-  const { currentLabel, previousLabel, current, previous } = comparison
+  const { currentLabel, previousLabel, rangeText, current, previousSamePoint, previousFull, projectedFull } = comparison
+  const previous = previousSamePoint
   const delta = current - previous
   const pct = previous > 0 ? Math.round((delta / previous) * 100) : null
   const arrow = delta > 0 ? '↑' : delta < 0 ? '↓' : '→'
@@ -52,7 +53,9 @@ function PeriodCard({ comparison }: { comparison: PeriodComparison }) {
   return (
     <div className="flex-1 rounded-lg border border-neutral-200 p-3 text-center dark:border-neutral-800">
       <p className="text-2xl font-semibold text-neutral-900 dark:text-neutral-100">{current}</p>
-      <p className="mt-0.5 text-[11px] text-neutral-500">{currentLabel}打卡</p>
+      <p className="mt-0.5 text-[11px] text-neutral-500">
+        {currentLabel}（{rangeText}）
+      </p>
       <p className={`mt-2 text-xs font-medium ${deltaColor}`}>
         {arrow} {Math.abs(delta)}
         {pct !== null && ` (${pct > 0 ? '+' : ''}${pct}%)`}
@@ -60,6 +63,12 @@ function PeriodCard({ comparison }: { comparison: PeriodComparison }) {
       <p className="mt-0.5 text-[10px] text-neutral-400">
         较{previousLabel} {previous} 次
       </p>
+      <div className="mt-2 border-t border-neutral-100 pt-2 text-[10px] leading-relaxed text-neutral-400 dark:border-neutral-800">
+        <p>
+          {previousLabel.slice(0, 2)}全{currentLabel.startsWith('本周') ? '周' : '月'} {previousFull} 次
+        </p>
+        {projectedFull !== null && <p>按当前节奏预计 {projectedFull} 次</p>}
+      </div>
     </div>
   )
 }
@@ -123,7 +132,10 @@ export function AnalysisView({ checkins }: Props) {
         )}
       </Section>
 
-      <Section title="同比 / 环比">
+      <Section
+        title="环比（同期对比）"
+        note="本周/本月还没结束，所以跟上周/上月的同一时间点比较（例如今天周三，就比周一到周三），避免拿不完整的周期去比完整的周期。"
+      >
         <div className="flex gap-3">
           <PeriodCard comparison={weekCompare} />
           <PeriodCard comparison={monthCompare} />

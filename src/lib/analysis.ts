@@ -91,42 +91,73 @@ export function linearTrend(monthly: MonthBucket[]): TrendResult {
 export interface PeriodComparison {
   currentLabel: string
   previousLabel: string
+  /** Which slice of the period is being compared, e.g. "周一~周三" or "1日~2日". */
+  rangeText: string
   current: number
-  previous: number
+  /** The previous period cut at the same elapsed point, so a half-finished period isn't compared against a whole one. */
+  previousSamePoint: number
+  previousFull: number
+  /** Linear extrapolation of the current period to its end; null on the period's first day (too little to go on). */
+  projectedFull: number | null
 }
 
 function countBetween(checkins: CheckIn[], start: Date, end: Date): number {
   return checkins.filter((c) => isWithinInterval(new Date(c.checkedAt), { start, end })).length
 }
 
-/** This calendar week (Monday-first) vs the same weekday range last week. */
-export function weekOverWeek(checkins: CheckIn[]): PeriodComparison {
-  const now = new Date()
-  const thisStart = startOfWeek(now, { weekStartsOn: 1 })
-  const thisEnd = endOfWeek(now, { weekStartsOn: 1 })
-  const lastStart = subWeeks(thisStart, 1)
-  const lastEnd = subWeeks(thisEnd, 1)
+function comparePeriods(
+  checkins: CheckIn[],
+  now: Date,
+  thisStart: Date,
+  thisEnd: Date,
+  lastStart: Date,
+  lastEnd: Date,
+): Pick<PeriodComparison, 'current' | 'previousSamePoint' | 'previousFull' | 'projectedFull'> {
+  const elapsed = now.getTime() - thisStart.getTime()
+  const lastCut = new Date(Math.min(lastStart.getTime() + elapsed, lastEnd.getTime()))
+  const current = countBetween(checkins, thisStart, now)
+  const total = thisEnd.getTime() - thisStart.getTime()
+  const oneDay = 86400_000
   return {
-    currentLabel: '本周',
-    previousLabel: '上周',
-    current: countBetween(checkins, thisStart, thisEnd),
-    previous: countBetween(checkins, lastStart, lastEnd),
+    current,
+    previousSamePoint: countBetween(checkins, lastStart, lastCut),
+    previousFull: countBetween(checkins, lastStart, lastEnd),
+    projectedFull: elapsed < oneDay ? null : Math.round((current / elapsed) * total),
   }
 }
 
-/** This calendar month vs last calendar month. */
-export function monthOverMonth(checkins: CheckIn[]): PeriodComparison {
-  const now = new Date()
-  const thisStart = startOfMonth(now)
-  const thisEnd = endOfMonth(now)
-  const lastMonthAnchor = subMonths(now, 1)
-  const lastStart = startOfMonth(lastMonthAnchor)
-  const lastEnd = endOfMonth(lastMonthAnchor)
+const WEEKDAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+
+/** Week to date (Monday-first) vs last week up to the same moment. */
+export function weekOverWeek(checkins: CheckIn[], now: Date = new Date()): PeriodComparison {
+  const thisStart = startOfWeek(now, { weekStartsOn: 1 })
+  const thisEnd = endOfWeek(now, { weekStartsOn: 1 })
+  const todayIdx = (now.getDay() + 6) % 7
   return {
-    currentLabel: '本月',
-    previousLabel: '上月',
-    current: countBetween(checkins, thisStart, thisEnd),
-    previous: countBetween(checkins, lastStart, lastEnd),
+    currentLabel: '本周至今',
+    previousLabel: '上周同期',
+    rangeText: todayIdx === 0 ? '周一' : `周一~${WEEKDAY_NAMES[todayIdx]}`,
+    ...comparePeriods(checkins, now, thisStart, thisEnd, subWeeks(thisStart, 1), subWeeks(thisEnd, 1)),
+  }
+}
+
+/** Month to date vs last month up to the same day (clamped when last month is shorter). */
+export function monthOverMonth(checkins: CheckIn[], now: Date = new Date()): PeriodComparison {
+  const thisStart = startOfMonth(now)
+  const lastMonthAnchor = subMonths(now, 1)
+  const day = now.getDate()
+  return {
+    currentLabel: '本月至今',
+    previousLabel: '上月同期',
+    rangeText: day === 1 ? '1日' : `1日~${day}日`,
+    ...comparePeriods(
+      checkins,
+      now,
+      thisStart,
+      endOfMonth(now),
+      startOfMonth(lastMonthAnchor),
+      endOfMonth(lastMonthAnchor),
+    ),
   }
 }
 
