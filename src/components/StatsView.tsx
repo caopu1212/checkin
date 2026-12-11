@@ -5,13 +5,14 @@ import { computeStreaks, countInMonth, daysSinceFirst, groupByDay, lastNDaysCoun
 import type { CheckIn } from '../lib/types'
 import { AnalysisView } from './AnalysisView'
 import { HistoricalImport } from './HistoricalImport'
+import { MonthlyView } from './MonthlyView'
 
 interface Props {
   checkins: CheckIn[]
   categoryId: string
 }
 
-type SubTab = 'overview' | 'analysis'
+type SubTab = 'overview' | 'monthly' | 'analysis'
 
 function StatCard({ label, value }: { label: string; value: string | number }) {
   return (
@@ -36,10 +37,11 @@ export function StatsView({ checkins, categoryId }: Props) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-2 rounded-lg bg-neutral-100 p-1 text-sm dark:bg-neutral-900">
+      <div className="grid grid-cols-3 gap-2 rounded-lg bg-neutral-100 p-1 text-sm dark:bg-neutral-900">
         {(
           [
             ['overview', '概览'],
+            ['monthly', '月度'],
             ['analysis', '分析'],
           ] as const
         ).map(([key, label]) => (
@@ -96,6 +98,8 @@ export function StatsView({ checkins, categoryId }: Props) {
 
           <HistoricalImport categoryId={categoryId} />
         </div>
+      ) : subTab === 'monthly' ? (
+        <MonthlyView checkins={checkins} />
       ) : (
         <AnalysisView checkins={checkins} />
       )}

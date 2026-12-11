@@ -87,3 +87,74 @@ export function daysSinceLastCheckIn(checkins: CheckIn[], today: Date = new Date
   const lastDay = startOfDay(new Date(lastMs))
   return Math.max(0, differenceInCalendarDays(startOfDay(today), lastDay))
 }
+
+export interface MonthStats {
+  key: string // yyyy-MM
+  label: string // yyyy年M月
+  count: number
+  activeDays: number
+  /** Days the averages are taken over: the whole month, or only the days elapsed so far for the current month. */
+  daysCounted: number
+  inProgress: boolean
+  /** count ÷ daysCounted - comparable between months of different lengths and with an unfinished month. */
+  dailyAvg: number
+  /** count ÷ activeDays: how many times per day, on days with any check-in. */
+  perActiveDay: number
+  activeRatio: number
+  longestStreak: number
+  bestDay: { key: string; count: number } | null
+}
+
+/** One entry per calendar month from the first check-in's month through the current one, oldest first. */
+export function monthStatsList(
+  byDay: Map<string, CheckIn[]>,
+  firstDate: Date | null,
+  today: Date = new Date(),
+): MonthStats[] {
+  if (!firstDate) return []
+  const todayStart = startOfDay(today)
+  const result: MonthStats[] = []
+  for (
+    let monthStart = new Date(firstDate.getFullYear(), firstDate.getMonth(), 1);
+    monthStart <= todayStart;
+    monthStart = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1)
+  ) {
+    const daysInMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate()
+    const inProgress = isSameMonth(monthStart, todayStart)
+    const daysCounted = inProgress ? todayStart.getDate() : daysInMonth
+
+    let count = 0
+    let activeDays = 0
+    let run = 0
+    let longestStreak = 0
+    let bestDay: MonthStats['bestDay'] = null
+    for (let d = 1; d <= daysCounted; d++) {
+      const key = dayKey(new Date(monthStart.getFullYear(), monthStart.getMonth(), d))
+      const n = byDay.get(key)?.length ?? 0
+      count += n
+      if (n > 0) {
+        activeDays += 1
+        run += 1
+        longestStreak = Math.max(longestStreak, run)
+        if (!bestDay || n > bestDay.count) bestDay = { key, count: n }
+      } else {
+        run = 0
+      }
+    }
+
+    result.push({
+      key: `${monthStart.getFullYear()}-${String(monthStart.getMonth() + 1).padStart(2, '0')}`,
+      label: `${monthStart.getFullYear()}年${monthStart.getMonth() + 1}月`,
+      count,
+      activeDays,
+      daysCounted,
+      inProgress,
+      dailyAvg: daysCounted > 0 ? count / daysCounted : 0,
+      perActiveDay: activeDays > 0 ? count / activeDays : 0,
+      activeRatio: daysCounted > 0 ? activeDays / daysCounted : 0,
+      longestStreak,
+      bestDay,
+    })
+  }
+  return result
+}
