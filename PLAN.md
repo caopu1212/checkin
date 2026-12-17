@@ -5,8 +5,8 @@
 
 - **项目代号**：checkin-app
 - **创建日期**：2026-09-22
-- **最后更新**：2026-12-12
-- **当前阶段**：新增"月度"统计子栏目；其余候选功能（导出备份、打卡提醒、事件对比、目标设定）待用户决定
+- **最后更新**：2026-12-17
+- **当前阶段**：加了 Supabase 自动保活（需用户在 GitHub 添加两个仓库密钥后生效）；其余候选功能（导出备份、打卡提醒、事件对比、目标设定）待用户决定
 
 ---
 
@@ -351,6 +351,15 @@ create index checkins_user_category_idx on public.checkins(user_id, category_id)
 - 线上地址：`https://checkin-seven-omega.vercel.app/`
 - 以后改代码只要 `git push` 到 `main` 分支，Vercel 会自动重新构建部署，不用手动操作
 
+### Supabase 自动保活（防止免费项目被暂停）
+
+- 2026-12-17 实际发生过一次：约一周没用，项目被自动暂停，登录接口返回 526，App 登不上；到控制台点 Restore project 后恢复，数据没丢
+- `.github/workflows/keep-supabase-awake.yml`：每月 1、4、7…号（间隔不超过 3 天）UTC 03:17 用 publishable key 查一次 `categories` 表。行级权限让匿名请求查不到任何行（返回 `[]`），但查询确实在数据库上执行，算作活动
+- 需要的仓库密钥（Settings → Secrets and variables → Actions）：`SUPABASE_URL`、`SUPABASE_ANON_KEY`（publishable key，本来就公开在网页代码里，不是 secret key）
+- 失败（缺密钥、返回非 200，比如项目已被暂停）时任务会标红，GitHub 会发邮件
+- 可在仓库 Actions 页手动点 "Run workflow" 立即跑一次
+- **注意**：公开仓库连续 60 天没有提交，GitHub 会自动停用定时任务（停用前发邮件），收到后点一下重新启用
+
 ### PWA / 离线支持须知
 
 - `vite-plugin-pwa` 生成的 Service Worker 只在生产构建中生效：`npm run build && npm run preview` 才能测试离线安装效果，`npm run dev` 不会注册 SW
@@ -364,7 +373,7 @@ create index checkins_user_category_idx on public.checkins(user_id, category_id)
 - 同步依赖各设备时钟大致准确（拉取有 5 分钟容差）；手机/电脑都开着网络自动校时的话不是问题
 - 同步层的修复用浏览器内模拟服务器测过，但还没在真实 Supabase 上跑过——需要你执行 Phase 6 的建表 SQL 后实际用一下确认
 - 已经安装到手机主屏幕的 PWA，图标可能要删掉重新"添加到主屏幕"才会换成新图标（系统会缓存）
-- Supabase 免费项目连续约 7 天无请求会自动暂停，需要去控制台手动 Restore（数据不会丢，只是需要手动点一下）
+- Supabase 免费项目连续约 7 天无请求会自动暂停（已加自动保活，见 §5；保活失效时仍需去控制台手动 Restore，数据不会丢）
 - 历史导入数据的打卡时间是估算生成的（非真实），已在"时段分布"分析里排除，但日历/今日视图里仍会显示这些估算时间，如果不想看到可以逐条编辑
 - Bundle 体积 ~586KB（gzip ~170KB），构建时有 chunk 过大的警告；个人单页应用场景下可接受，暂未做代码分割
 
@@ -443,3 +452,4 @@ create index checkins_user_category_idx on public.checkins(user_id, category_id)
 | 2026-12-02 | 月度趋势加 3 个月移动平均线；回归和移动平均都排除未结束的本月；折线图默认滚到最近。换成新图标（紫色渐变 + 日历 + 对勾，带抗锯齿），新增 Android 自适应图标，iOS 图标改为满版方形 |
 | 2026-12-02 | 改写 Git 历史，去掉所有提交说明里的 `Co-Authored-By: Claude` 署名（用户同意），所有提交编号随之改变，已强制推送 |
 | 2026-12-12 | 统计页新增"月度"子栏目：选月查看日均、打卡天数、最长连续、单日最多等，并按日均和上月/去年同月比较（本月按已过天数算）；下方全部月份汇总表，点行切换 |
+| 2026-12-17 | Supabase 项目因约一周无访问被自动暂停（登录报 526），用户手动恢复。新增 GitHub Actions 定时任务，每 3 天查询一次数据库保活；需在仓库里添加 SUPABASE_URL / SUPABASE_ANON_KEY 两个密钥 |
